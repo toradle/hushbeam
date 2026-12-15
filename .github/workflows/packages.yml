@@ -1,9 +1,16 @@
 name: Build CLI packages
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      collect_run:
+        description: 'Optional earlier package run ID to recover successful builds into a matching draft'
+        required: false
+        type: string
 permissions:
   contents: read
 jobs:
   build:
+    if: inputs.collect_run == ''
     strategy:
       fail-fast: false
       matrix:
@@ -44,3 +51,30 @@ jobs:
           sha256sum hushbeam-*.tar.gz > SHA256SUMS
           version=$(tar -xOzf hushbeam-linux-x64.tar.gz VERSION)
           gh release create "v$version" --draft --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Hushbeam $version" --notes 'Local CLI with bundled Elixir and Erlang runtime.' SHA256SUMS hushbeam-*.tar.gz
+  recover:
+    if: inputs.collect_run != ''
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SOURCE_RUN: ${{ inputs.collect_run }}
+    steps:
+      - name: Verify the original build and draft have the same commit
+        run: |
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          sha=$(gh api "repos/$GH_REPO/actions/runs/$SOURCE_RUN" --jq 'select(.path==".github/workflows/packages.yml" and .event=="workflow_dispatch" and .head_branch=="main" and .status=="completed") | .head_sha')
+          [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
+          tag=$(gh api "repos/$GH_REPO/releases" --jq ".[] | select(.draft and .target_commitish==\"$sha\") | .tag_name")
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+      - name: Attach missing packages without publishing or replacing assets
+        run: |
+          gh run download "$SOURCE_RUN" --dir packages
+          for file in packages/*/hushbeam-{darwin,linux}-{arm64,x64}.tar.gz; do
+            if [[ -f "$file" ]]; then
+              gh release upload "$TAG" "$file"
+            fi
+          done

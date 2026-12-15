@@ -23,7 +23,7 @@ defmodule Hushbeam.Application do
            ip: ip,
            port: port,
            thousand_island_options: [read_timeout: 35_000]}
-        ] ++ if(local?, do: [{Hushbeam.Local, {ip,port}}], else: [])
+        ] ++ if(local?, do: [{Hushbeam.Local, {ip, port}}], else: [])
       else
         []
       end
