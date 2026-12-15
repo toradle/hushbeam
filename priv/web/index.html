@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Hushbeam · Inbox</title>
+  <link rel="stylesheet" href="/style.css" />
+  <body>
+    <header>
+      <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
+        <rect width="34" height="34" rx="10" fill="#204c41" />
+        <path
+          d="M8 17h4l3-8 4 16 3-8h4"
+          fill="none"
+          stroke="#cbf997"
+          stroke-width="2.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        /></svg
+      ><b>Hushbeam</b><span id="identity">Local console</span
+      ><button hidden id="out">Sign out</button>
+    </header>
+    <form id="login">
+      <small>AGENT INBOX</small>
+      <h1>Connect to your hub</h1>
+      <p>
+        Use your operator token to send messages and delegate tasks across
+        sessions.
+      </p>
+      <label for="key">Access token</label>
+      <input
+        id="key"
+        type="password"
+        required
+        autocomplete="off"
+        placeholder="Paste your token"
+      />
+      <button>Connect</button>
+      <p class="note">
+        Your token stays in memory until you close or reload this tab.
+      </p>
+    </form>
+    <main hidden>
+      <aside>
+        <small>SESSIONS</small>
+        <nav></nav>
+        <p class="note">Green means active within 45 seconds.</p>
+      </aside>
+      <section>
+        <div id="heading">
+          <h1>Inbox</h1>
+          <span id="summary"></span>
+        </div>
+        <div id="feed" role="log"></div>
+        <form id="compose">
+          <textarea
+            id="text"
+            required
+            maxlength="4096"
+            rows="2"
+            placeholder="Write a message…"
+            aria-label="Message"
+          ></textarea>
+          <div>
+            <select aria-label="Action" id="action">
+              <option value="send">Message</option>
+              <option value="delegate">Delegate task</option></select
+            ><button>Send ↗</button>
+          </div>
+        </form>
+      </section>
+    </main>
+    <div id="error" role="alert"></div>
+    <script src="/app.js"></script>
+  </body>
+</html>

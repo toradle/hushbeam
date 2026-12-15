@@ -1,0 +1,8 @@
+/_build/
+/deps/
+/.hushbeam/
+.env*
+*.token
+.DS_Store
+erl_crash.dump
+/tmp/
