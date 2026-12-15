@@ -1,0 +1,46 @@
+name: Build CLI packages
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: '28'
+          elixir-version: '1.19.5'
+      - run: mix deps.get && mix test
+      - run: packaging/build.sh
+      - run: packaging/check.sh "$PWD/_build/package/hushbeam"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.os }}
+          path: _build/hushbeam-*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Stage tested packages for manual publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum hushbeam-*.tar.gz > SHA256SUMS
+          version=$(tar -xOzf hushbeam-linux-x64.tar.gz VERSION)
+          gh release create "v$version" --draft --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Hushbeam $version" --notes 'Local CLI with bundled Elixir and Erlang runtime.' SHA256SUMS hushbeam-*.tar.gz

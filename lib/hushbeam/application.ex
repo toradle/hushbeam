@@ -5,6 +5,8 @@ defmodule Hushbeam.Application do
     children =
       if Application.fetch_env!(:hushbeam, :serve) do
         dir = System.get_env("HUSHBEAM_HOME", ".hushbeam")
+        local? = System.get_env("HUSHBEAM_CLI") == "1"
+        if local?, do: Hushbeam.Setup.ensure!(dir)
         cfg = Hushbeam.Config.load!(dir)
         port = System.get_env("PORT", "4180") |> String.to_integer()
 
@@ -21,7 +23,7 @@ defmodule Hushbeam.Application do
            ip: ip,
            port: port,
            thousand_island_options: [read_timeout: 35_000]}
-        ]
+        ] ++ if(local?, do: [{Hushbeam.Local, {ip,port}}], else: [])
       else
         []
       end

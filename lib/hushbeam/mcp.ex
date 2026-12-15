@@ -59,7 +59,7 @@ defmodule Hushbeam.MCP do
     %{
       protocolVersion: if(version in @versions, do: version, else: hd(@versions)),
       capabilities: %{tools: %{}},
-      serverInfo: %{name: "hushbeam", version: "0.1.0"}
+      serverInfo: %{name: "hushbeam", version: to_string(Application.spec(:hushbeam, :vsn))}
     }
   end
 

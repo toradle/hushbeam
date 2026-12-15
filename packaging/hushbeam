@@ -1,0 +1,97 @@
+#!/bin/sh
+set -eu
+umask 077
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case "$link" in /*) self=$link ;; *) self=$(dirname "$self")/$link ;; esac
+done
+root=$(cd -P "$(dirname "$self")" && pwd)
+hub=$root/runtime/bin/hushbeam
+export HUSHBEAM_HOME="${HUSHBEAM_HOME:-$HOME/.hushbeam}"
+case "$HUSHBEAM_HOME" in /*) ;; *) HUSHBEAM_HOME=$PWD/$HUSHBEAM_HOME ;; esac
+export RELEASE_DISTRIBUTION=none RELEASE_TMP="$HUSHBEAM_HOME/tmp"
+export PORT="${HUSHBEAM_PORT:-4180}"
+die() { printf '%s\n' "$*" >&2; exit 1; }
+control() (
+  [ -S "$HUSHBEAM_HOME/control.sock" ] || return 1
+  cd "$HUSHBEAM_HOME"
+  "$hub" eval "Hushbeam.Local.run(\"$1\")"
+)
+start() {
+  if control status 2>/dev/null; then return 0; fi
+  mkdir -p "$HUSHBEAM_HOME"
+  (
+    cd "$HUSHBEAM_HOME"
+    export HUSHBEAM_CLI=1
+    nohup "$hub" start </dev/null >>hub.log 2>&1 &
+    pid=$!
+    count=0
+    while [ "$count" -lt 100 ]; do
+      if control status 2>/dev/null; then
+        printf '%s\n' 'Use hushbeam open for the inbox, or hushbeam pi and hushbeam omp to connect agents.'
+        exit 0
+      fi
+      if ! kill -0 "$pid" 2>/dev/null && [ "$count" -gt 35 ]; then break; fi
+      sleep 0.15
+      count=$((count+1))
+    done
+    die "Startup failed. Check $HUSHBEAM_HOME/hub.log"
+  )
+}
+agent() {
+  case "$1" in ''|owner|*[!a-z0-9_-]*) die 'Choose an agent profile, for example pi or omp.' ;; esac
+  export HUSHBEAM_TOKEN_FILE="${HUSHBEAM_TOKEN_FILE:-$HUSHBEAM_HOME/$1.token}"
+  if [ -z "${HUSHBEAM_URL:-}" ]; then
+    HUSHBEAM_URL=$(control url) || die 'Run hushbeam start first.'
+    export HUSHBEAM_URL
+  fi
+  [ -r "$HUSHBEAM_TOKEN_FILE" ] || die "No token for $1. Check $HUSHBEAM_HOME/config.json and restart."
+}
+cmd=${1:-start}
+if [ "$#" -gt 0 ]; then shift; fi
+case "$cmd" in
+  start) start ;;
+  stop) control stop || printf '%s\n' 'Hushbeam is stopped.' ;;
+  status) control status || die 'Hub unavailable. Run hushbeam start.' ;;
+  restart) "$self" stop; start ;;
+  token) [ -r "$HUSHBEAM_HOME/owner.token" ] || die 'Run hushbeam start first.'; cat "$HUSHBEAM_HOME/owner.token" ;;
+  open)
+    start
+    url=$(control url)
+    printf '%s\n' 'Sign in with the token from hushbeam token. Keep it private.'
+    if command -v open >/dev/null; then open "$url"
+    elif command -v xdg-open >/dev/null; then xdg-open "$url"
+    else printf '%s\n' "$url"; fi ;;
+  pi|omp)
+    command -v "$cmd" >/dev/null || die "Install $cmd before launching this agent."
+    agent "${HUSHBEAM_AGENT:-$cmd}"
+    exec "$cmd" -e "$root/adapters/pi.ts" "$@" ;;
+  profile|bridge|listen)
+    [ "$#" -ge 1 ] || die "Usage: hushbeam $cmd AGENT"
+    command -v node >/dev/null || die 'Install Node 22+ for standalone bridges.'
+    agent "$1"
+    if [ "$cmd" = profile ]; then exec node "$root/bin/profile.mjs" "$@"; fi
+    shift
+    if [ "$cmd" = listen ]; then set -- listen; fi
+    exec node "$root/adapters/bridge.mjs" "$@" ;;
+  version|--version|-v) cat "$root/VERSION" ;;
+  help|--help|-h)
+    cat <<'HELP'
+Hushbeam – local agent hub
+
+  hushbeam start                    Initialize and run in the background
+  hushbeam status | stop | restart  Manage the local hub
+  hushbeam open                     Open the inbox in your browser
+  hushbeam token                    Print the private console token
+  hushbeam pi | omp                 Launch an installed agent with its listener
+  hushbeam listen AGENT             Print and acknowledge events (Node 22+)
+  hushbeam profile AGENT            Print local MCP configuration (Node 22+)
+  hushbeam bridge AGENT MODE …      Run an adapter, e.g. bridge herdr herdr
+  hushbeam version                  Show the installed release
+
+Data lives in ~/.hushbeam unless HUSHBEAM_HOME is set.
+HELP
+    ;;
+  *) die "Unknown command: $cmd. Run hushbeam help." ;;
+esac
